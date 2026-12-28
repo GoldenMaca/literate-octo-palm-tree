@@ -1,0 +1,1657 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>World Airport Route Planner</title>
+
+  <link rel="stylesheet"
+    href="https://unpkg.com/maplibre-gl@6.23.1/dist/maplibre-gl.css">
+
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 15px system-ui, sans-serif;
+      --bg: #07111d;
+      --panel: #101e2d;
+      --panel2: #14263a;
+      --line: #263c52;
+      --text: #e9f2fb;
+      --muted: #9bb0c5;
+      --accent: #58c7ff;
+      --gold: #ffbf47;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    header {
+      padding: 18px 24px;
+      border-bottom: 1px solid var(--line);
+      background: #0b1927;
+    }
+
+    h1 { margin: 0 0 4px; font-size: 1.45rem; }
+    h2 { margin: 0 0 12px; font-size: 1.1rem; }
+    p { color: var(--muted); }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(320px, 390px) 1fr;
+      gap: 14px;
+      padding: 14px;
+      min-height: calc(100vh - 78px);
+    }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .panel {
+      padding: 16px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+
+    details.panel { padding: 0; }
+    details.panel > summary {
+      padding: 14px 16px;
+      color: var(--text);
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    details.panel[open] > summary { border-bottom: 1px solid var(--line); }
+    .panel-content { padding: 0 16px 16px; }
+    .header-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    #zuluTime { color: var(--accent); font-weight: 700; font-variant-numeric: tabular-nums; }
+    .quick-search {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 8px;
+      align-items: end;
+    }
+
+    .quick-search input { max-width: 190px; text-transform: uppercase; }
+    .quick-search button { width: auto; min-width: 72px; }
+    .map-options { display: inline-block; }
+    .map-options > summary { cursor: pointer; font-weight: 650; }
+    .map-options .map-toolbar {
+      position: absolute;
+      z-index: 3;
+      padding: 12px;
+      margin-top: 6px;
+      max-width: min(94vw, 520px);
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      box-shadow: 0 8px 24px #0008;
+    }
+
+    .map-attribution {
+      color: var(--muted);
+      font-size: .75rem;
+      margin-top: 6px;
+    }
+
+    #map {
+      height: calc(100vh - 106px);
+      min-height: 650px;
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: hidden;
+      background: #071426;
+    }
+
+    label {
+      display: block;
+      margin: 10px 0 5px;
+      color: var(--muted);
+      font-size: .9rem;
+    }
+
+    input, select, button {
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: var(--panel2);
+      color: var(--text);
+      font: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      border: 0;
+      background: #14648b;
+      font-weight: 650;
+    }
+
+    button:hover { background: #1a7eaa; }
+
+    button.subtle {
+      background: #25394e;
+    }
+
+    button.remove {
+      width: auto;
+      padding: 7px 10px;
+      background: #7e3035;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 9px;
+    }
+
+    #status {
+      min-height: 1.3em;
+      color: var(--gold);
+      font-size: .9rem;
+    }
+
+    #results {
+      max-height: 240px;
+      overflow: auto;
+      margin-top: 8px;
+    }
+
+    .airport-result, .route-stop {
+      border-top: 1px solid var(--line);
+      padding: 10px 0;
+    }
+
+    .airport-result strong, .route-stop strong { display: block; }
+
+    .small {
+      color: var(--muted);
+      font-size: .85rem;
+      margin: 3px 0 7px;
+    }
+
+    .route-stop {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .route-stop[draggable="true"] { cursor: grab; }
+    .route-stop-actions { flex-wrap: wrap; justify-content: flex-end; }
+    .route-stop-actions button:disabled { opacity: .5; cursor: not-allowed; }
+
+    .route-stop input {
+      padding: 7px;
+    }
+
+    .route-stop-actions {
+      display: flex;
+      gap: 5px;
+      align-items: center;
+    }
+
+    .route-stop-actions button {
+      width: auto;
+      min-width: 34px;
+      padding: 7px;
+    }
+
+    .route-leg {
+      border-left: 2px solid var(--accent);
+      margin: 0 0 8px 7px;
+      padding: 5px 0 7px 12px;
+      color: var(--muted);
+      font-size: .88rem;
+    }
+
+    .warning {
+      color: #ffd27b;
+      border-left: 3px solid var(--gold);
+      padding-left: 9px;
+    }
+
+    .notice {
+      background: #0b1927;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 10px;
+      color: var(--muted);
+      font-size: .85rem;
+      line-height: 1.5;
+    }
+
+    .airport-detail-grid {
+      display: grid;
+      grid-template-columns: minmax(100px, .7fr) 1fr;
+      gap: 6px 12px;
+      font-size: .9rem;
+    }
+
+    .airport-detail-grid dt { color: var(--muted); }
+    .airport-detail-grid dd { margin: 0; overflow-wrap: anywhere; }
+    .runway-end-card {
+      padding: 10px 0;
+      border-top: 1px solid var(--line);
+    }
+
+    .tool-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .tool-row button, .tool-row select {
+      width: auto;
+      flex: 1 1 120px;
+    }
+
+    .map-area { min-width: 0; }
+    .map-toolbar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      min-height: 38px;
+      margin: 0 0 8px;
+      color: var(--muted);
+      font-size: .85rem;
+    }
+
+    .map-toolbar label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      margin: 0;
+    }
+
+    .map-toolbar input { width: auto; margin: 0; }
+    .map-toolbar select, .map-toolbar button { width: auto; padding: 6px 9px; }
+
+    @media print {
+      body { background: white; color: black; }
+      header, .sidebar > section:not(:has(#route)), .map-area, .tool-row,
+      #routeMessage, #routeCandidates, .route-stop-actions, .route-stop input {
+        display: none !important;
+      }
+      .layout { display: block; padding: 0; }
+      .sidebar { display: block; }
+      .panel { border: 0; background: white; color: black; padding: 0; }
+      .notice, .small { color: #333; background: white; }
+      .route-leg { color: #222; }
+    }
+
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    [hidden] { display: none !important; }
+
+    #total {
+      line-height: 1.7;
+      margin: 12px 0;
+      font-weight: 650;
+    }
+
+    .airport-popup {
+      color: #132131;
+      min-width: 190px;
+    }
+
+    .airport-popup button {
+      margin-top: 8px;
+      color: white;
+    }
+
+    .maplibregl-popup-content {
+      border-radius: 9px;
+    }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      #map { min-height: 55vh; height: 55vh; }
+      .sidebar { order: 2; }
+    }
+  </style>
+</head>
+
+<body>
+<header>
+  <h1>World Airport Route Planner</h1>
+  <div class="header-meta">
+    <div class="small">Find an airport by ICAO, then add it to your trip.</div>
+    <div id="zuluTime" role="timer" aria-label="Active Zulu time in UTC" aria-live="off">Zulu --:--:--Z</div>
+  </div>
+</header>
+
+<main class="layout">
+  <aside class="sidebar">
+    <section class="panel">
+      <h2>Jump to airport</h2>
+      <form id="icaoLookup" class="quick-search" novalidate>
+        <div>
+          <label for="icaoSearch">Four-letter ICAO code</label>
+          <input id="icaoSearch" type="text" inputmode="text" autocapitalize="characters"
+            autocomplete="off" maxlength="4" pattern="[A-Za-z0-9]{4}"
+            placeholder="VABB" aria-describedby="icaoHelp">
+        </div>
+        <button type="submit">Go</button>
+      </form>
+      <div id="icaoHelp" class="small">Map jumps only on an exact ICAO match. No IATA or name search here.</div>
+      <div id="status" role="status" aria-live="polite">Loading airport and runway data…</div>
+      <button id="retryData" class="subtle" type="button" hidden>Retry data loading</button>
+      <div id="icaoMessage" class="small" role="status" aria-live="polite"></div>
+    </section>
+
+    <details class="panel">
+      <summary>Browse and filter airports</summary>
+      <div class="panel-content">
+        <label for="country">Country</label>
+        <select id="country"><option value="">All countries</option></select>
+        <label for="search">Name, city, code, or country</label>
+        <input id="search" placeholder="Mumbai, Singapore, India">
+        <label for="minRunway">Minimum runway length (feet)</label>
+        <input id="minRunway" type="number" min="0" step="500" value="0">
+        <label for="airportType">Airport size</label>
+        <select id="airportType">
+          <option value="">All sizes</option>
+          <option value="large_airport">Large</option>
+          <option value="medium_airport">Medium</option>
+          <option value="small_airport">Small</option>
+          <option value="heliport">Heliport</option>
+          <option value="seaplane_base">Seaplane base</option>
+        </select>
+        <label for="surface">Runway surface</label>
+        <select id="surface">
+          <option value="">Any / unknown</option>
+          <option value="ASP">Asphalt</option>
+          <option value="CON">Concrete</option>
+          <option value="GRASS">Grass</option>
+          <option value="GRVL">Gravel</option>
+          <option value="WATER">Water</option>
+          <option value="OTHER">Other published surface</option>
+        </select>
+        <label><input id="scheduledOnly" type="checkbox" style="width:auto"> Scheduled service only</label>
+        <label><input id="approachOnly" type="checkbox" style="width:auto"> Known approach-aid data only</label>
+        <div class="small">Approach-aid records are not included in OurAirports files; this filter may return no results.</div>
+        <button id="resetFilters" class="subtle" type="button">Reset filters</button>
+        <div id="filterSummary" class="small" aria-live="polite">No active filters.</div>
+        <div id="results"></div>
+      </div>
+    </details>
+
+    <section class="panel" id="airportPanel" aria-live="polite">
+      <h2>Selected airport</h2>
+      <p class="small">Choose a map marker or use the ICAO search.</p>
+      <div id="airportDetails"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Trip plan</h2>
+      <p id="emptyRoute" class="small">Search an ICAO or select a map marker, then choose “Add to plan”.</p>
+      <div id="route"></div>
+      <div id="total" aria-live="polite">Add at least two airports.</div>
+      <div id="routeMessage" role="status" aria-live="polite" class="small"></div>
+      <div class="tool-row">
+        <button id="fitRoute" class="subtle" type="button">Fit trip</button>
+        <button class="remove" id="clearRoute" type="button">Clear trip</button>
+      </div>
+      <details class="route-settings">
+        <summary>Speed, layovers and route tools</summary>
+        <div class="row">
+          <div>
+            <label for="aircraftProfile">Aircraft speed preset</label>
+            <select id="aircraftProfile">
+              <option value="850">Jet · 850 km/h</option>
+              <option value="650">Turboprop · 650 km/h</option>
+              <option value="450">Piston · 450 km/h</option>
+              <option value="custom">Custom</option>
+            </select>
+          </div>
+          <div>
+            <label for="speed">Cruise speed (km/h)</label>
+            <input id="speed" type="number" min="100" max="1200" value="850">
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label for="buffer">Buffer per leg (min)</label>
+            <input id="buffer" type="number" min="0" max="240" value="30">
+          </div>
+          <div>
+            <label for="defaultLayover">Default stop layover (min)</label>
+            <input id="defaultLayover" type="number" min="0" max="1440" value="25">
+          </div>
+        </div>
+        <label for="routeName">Route name</label>
+        <input id="routeName" value="My route" maxlength="60">
+        <div class="tool-row">
+          <button id="saveRoute" class="subtle" type="button">Save route</button>
+          <select id="savedRoutes" aria-label="Saved routes"><option value="">Saved routes…</option></select>
+          <button id="duplicateRoute" class="subtle" type="button">Duplicate</button>
+        </div>
+        <div class="tool-row">
+          <button id="exportRoute" class="subtle" type="button">Export JSON</button>
+          <button id="importRouteButton" class="subtle" type="button">Import JSON</button>
+          <input id="importRouteFile" type="file" accept="application/json,.json" hidden>
+          <button id="copySummary" class="subtle" type="button">Copy summary</button>
+          <button id="printRoute" class="subtle" type="button">Print</button>
+          <button class="subtle" type="button" id="shareRoute">Share</button>
+        </div>
+        <p class="notice">Planning estimates only: great-circle distance and cruise speed omit winds, routing, climb/descent and simulator settings. Not for real-world dispatch or navigation.</p>
+      </details>
+    </section>
+  </aside>
+
+  <section class="map-area" aria-label="Map controls and airport map">
+    <details class="map-options">
+      <summary>Map layers and view</summary>
+      <div class="map-toolbar" aria-label="Map layers and projection">
+        <label><input id="toggleAirports" type="checkbox" checked> Airports</label>
+        <label><input id="toggleRoute" type="checkbox" checked> Route</label>
+        <label><input id="toggleBorders" type="checkbox" checked> Borders</label>
+        <label><input id="toggleRunways" type="checkbox" checked> Runways</label>
+        <label for="projection">Projection</label>
+        <select id="projection" aria-label="Map projection">
+          <option value="globe">3D globe</option>
+          <option value="mercator">Flat map</option>
+        </select>
+      </div>
+    </details>
+    <div id="map" aria-label="Interactive airport globe"></div>
+    <div class="map-attribution">Airport data: OurAirports · Borders: Natural Earth · Base map: CARTO and OpenStreetMap contributors</div>
+  </section>
+</main>
+
+<script type="module">
+  import * as maplibregl from
+    "https://unpkg.com/maplibre-gl@6.23.1/dist/maplibre-gl.mjs";
+  import {
+    calculateRoute, filterAirports, greatCircleKm, parseCSV, reorderStops
+  } from "./planner-core.js";
+  import { fetchAirportDatasets } from "./data-client.js";
+
+  const COUNTRY_BORDERS_URL =
+    "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson";
+  const countryDisplayNames = new Intl.DisplayNames(["en"], { type: "region" });
+
+  const $ = selector => document.querySelector(selector);
+
+  let airports = [];
+  let runways = [];
+  let airportById = new Map();
+  let runwaysByAirport = new Map();
+  let filteredAirportIds = new Set();
+  let route = [];
+  let map;
+  let airportSourceReady = false;
+  let runwaySourceReady = false;
+  let updateTimer;
+
+  const countryEl = $("#country");
+  const searchEl = $("#search");
+  const minRunwayEl = $("#minRunway");
+  const airportTypeEl = $("#airportType");
+  const surfaceEl = $("#surface");
+  const scheduledOnlyEl = $("#scheduledOnly");
+  const approachOnlyEl = $("#approachOnly");
+  const resultsEl = $("#results");
+  const statusEl = $("#status");
+
+  function code(a) {
+    return a.iata_code || a.gps_code || a.ident || "—";
+  }
+
+  function countryLabel(countryCode) {
+    try {
+      return countryDisplayNames.of(countryCode) || countryCode || "Unavailable";
+    } catch {
+      return countryCode || "Unavailable";
+    }
+  }
+
+  function escapeHTML(value) {
+    return String(value).replace(/[&<>"']/g, ch => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;",
+      '"': "&quot;", "'": "&#39;"
+    })[ch]);
+  }
+
+  function runwayListFor(airport) {
+    return (runwaysByAirport.get(String(airport.id)) || []).filter(r =>
+      r.closed !== "1"
+    );
+  }
+
+  function longestRunway(airport) {
+    return Math.max(0, ...runwayListFor(airport).map(r => Number(r.length_ft) || 0));
+  }
+
+  function isMajor(a) {
+    return a.type === "large_airport" || a.scheduled_service === "yes";
+  }
+
+  function createMap() {
+    map = new maplibregl.Map({
+      container: "map",
+      style: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+      center: [15, 25],
+      zoom: 1.3,
+      minZoom: 1,
+      maxZoom: 13,
+      attributionControl: true
+    });
+
+    map.addControl(new maplibregl.NavigationControl(), "top-right");
+    map.addControl(new maplibregl.ScaleControl(), "bottom-left");
+
+    map.on("style.load", () => {
+      map.setProjection({ type: "globe" });
+    });
+
+    map.on("load", async () => {
+      addAirportSources();
+      addBorderLayer();
+      await loadData();
+    });
+
+    map.on("moveend", scheduleVisibleUpdate);
+    map.on("zoomend", scheduleVisibleUpdate);
+  }
+
+  function addAirportSources() {
+    map.addSource("airports", {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] }
+    });
+
+    map.addLayer({
+      id: "airport-dots",
+      type: "circle",
+      source: "airports",
+      paint: {
+        "circle-radius": [
+          "interpolate", ["linear"], ["zoom"],
+          1, 2, 5, 3, 8, 5, 11, 7
+        ],
+        "circle-color": [
+          "case", ["get", "planned"], "#ffbf47",
+          ["get", "major"], "#58c7ff", "#a7bacb"
+        ],
+        "circle-stroke-color": "#06111c",
+        "circle-stroke-width": 1,
+        "circle-opacity": 0.95
+      }
+    });
+
+    map.addLayer({
+      id: "airport-labels",
+      type: "symbol",
+      source: "airports",
+      minzoom: 3.5,
+      layout: {
+        "text-field": ["get", "label"],
+        "text-size": [
+          "interpolate", ["linear"], ["zoom"],
+          3.5, 10, 8, 12
+        ],
+        "text-font": ["Open Sans Bold"],
+        "text-offset": [0, 1.0],
+        "text-anchor": "top",
+        "text-allow-overlap": false
+      },
+      paint: {
+        "text-color": "#eaf6ff",
+        "text-halo-color": "#07111d",
+        "text-halo-width": 1.5
+      },
+      filter: ["==", ["get", "major"], true]
+    });
+
+    map.addSource("runways", {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] }
+    });
+
+    map.addLayer({
+      id: "runway-lines",
+      type: "line",
+      source: "runways",
+      minzoom: 8,
+      paint: {
+        "line-color": "#ffbf47",
+        "line-width": [
+          "interpolate", ["linear"], ["zoom"],
+          8, 1, 12, 3
+        ],
+        "line-opacity": 0.9
+      }
+    });
+
+    map.addSource("route", {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] }
+    });
+
+    map.addLayer({
+      id: "route-line",
+      type: "line",
+      source: "route",
+      paint: {
+        "line-color": "#ffbf47",
+        "line-width": 2.5,
+        "line-dasharray": [2, 1]
+      }
+    });
+
+    map.setFilter("route-line", ["==", ["get", "kind"], "leg"]);
+    map.addLayer({
+      id: "route-direction",
+      type: "fill",
+      source: "route",
+      filter: ["==", ["get", "kind"], "direction"],
+      paint: {
+        "fill-color": "#ffbf47",
+        "fill-outline-color": "#07111d",
+        "fill-opacity": 0.98
+      }
+    });
+
+    map.on("click", "airport-dots", event => {
+      const feature = event.features?.[0];
+      if (!feature) return;
+
+      const props = feature.properties;
+      const airport = airportById.get(String(props.id));
+      if (!airport) return;
+
+      showAirportPopup(airport, event.lngLat);
+    });
+
+    map.on("mouseenter", "airport-dots", () => {
+      map.getCanvas().style.cursor = "pointer";
+    });
+
+    map.on("mouseleave", "airport-dots", () => {
+      map.getCanvas().style.cursor = "";
+    });
+
+    airportSourceReady = true;
+    runwaySourceReady = true;
+  }
+
+  function addBorderLayer() {
+    // The base vector style already includes political borders.
+    // This optional GeoJSON overlay adds a clearer country outline.
+    map.addSource("country-borders", {
+      type: "geojson",
+      data: COUNTRY_BORDERS_URL
+    });
+
+    map.addLayer({
+      id: "country-border-lines",
+      type: "line",
+      source: "country-borders",
+      paint: {
+        "line-color": "#89a6bd",
+        "line-width": 0.7,
+        "line-opacity": 0.55
+      }
+    });
+  }
+
+  function showAirportPopup(airport, lngLat) {
+    showAirportDetails(airport);
+    const runwaysAtAirport = runwayListFor(airport);
+    const runwayText = runwaysAtAirport.length
+      ? runwaysAtAirport.map(r => {
+          const ends = [r.le_ident, r.he_ident].filter(Boolean).join("/");
+          const length = r.length_ft ? Number(r.length_ft).toLocaleString() : "Unavailable";
+          const width = r.width_ft ? Number(r.width_ft).toLocaleString() : "Unavailable";
+          return `${ends || "Runway"} · ${length} × ` +
+            `${width} ft`;
+        }).join(" | ")
+      : "No runway details in loaded dataset.";
+
+    const popupNode = document.createElement("div");
+    popupNode.className = "airport-popup";
+    popupNode.innerHTML = `
+      <strong>${escapeHTML(airport.name)} (${escapeHTML(code(airport))})</strong>
+      <div>${escapeHTML(airport.municipality || "")} ·
+        ${escapeHTML(countryLabel(airport.iso_country))} (${escapeHTML(airport.iso_country || "—")})</div>
+      <div style="margin-top:7px"><b>Runways</b><br>${escapeHTML(runwayText)}</div>
+      <button type="button" class="add-popup">Add to plan</button>
+      <button type="button" class="subtle airport-page-popup">Airport details & charts</button>
+    `;
+
+    const popup = new maplibregl.Popup({ offset: 12 })
+      .setLngLat(lngLat)
+      .setDOMContent(popupNode)
+      .addTo(map);
+
+    popupNode.querySelector(".add-popup").addEventListener("click", () => {
+      addToRoute(airport);
+      popup.remove();
+    });
+
+    popupNode.querySelector(".airport-page-popup").addEventListener("click", () => {
+      openAirportPage(airport);
+    });
+  }
+
+  function showAirportDetails(airport) {
+    const details = $("#airportDetails");
+    details.innerHTML = `
+      <strong>${escapeHTML(airport.name)}</strong>
+      <div class="small">${escapeHTML(airport.icao_code || "ICAO unavailable")} ·
+        ${escapeHTML(airport.municipality || countryLabel(airport.iso_country))}</div>
+      <button class="subtle" type="button" id="openAirportPage">Airport details & charts</button>
+    `;
+    $("#openAirportPage").addEventListener("click", () => openAirportPage(airport));
+  }
+
+  function airportPageURL(airport) {
+    const query = airport.icao_code
+      ? `icao=${encodeURIComponent(airport.icao_code)}`
+      : `id=${encodeURIComponent(airport.id)}`;
+    return `/airport.html?${query}`;
+  }
+
+  function openAirportPage(airport) {
+    window.location.assign(airportPageURL(airport));
+  }
+
+  function setRouteMessage(message) {
+    const messageElement = $("#routeMessage");
+    if (messageElement) messageElement.textContent = message;
+  }
+
+  async function loadData() {
+    statusEl.textContent = "Loading airport and runway data…";
+    $("#retryData").hidden = true;
+    try {
+      const { airportCsv, runwayCsv, stale } = await fetchAirportDatasets();
+      const airportRows = parseCSV(airportCsv);
+      const runwayRows = parseCSV(runwayCsv);
+
+      airports = airportRows.filter(a =>
+        a.id && a.type !== "closed" && a.iso_country &&
+        String(a.latitude_deg).trim() !== "" && String(a.longitude_deg).trim() !== "" &&
+        Number.isFinite(Number(a.latitude_deg)) &&
+        Number.isFinite(Number(a.longitude_deg)) &&
+        Math.abs(Number(a.latitude_deg)) <= 90 &&
+        Math.abs(Number(a.longitude_deg)) <= 180
+      ).map(airport => ({ ...airport, country_name: countryLabel(airport.iso_country) }));
+
+      runways = runwayRows.filter(r =>
+        r.airport_ref && r.closed !== "1"
+      );
+
+      airportById = new Map(airports.map(a => [String(a.id), a]));
+      runwaysByAirport = new Map();
+      for (const runway of runways) {
+        const key = String(runway.airport_ref);
+        if (!runwaysByAirport.has(key)) runwaysByAirport.set(key, []);
+        runwaysByAirport.get(key).push(runway);
+      }
+
+      const countries = [...new Set(airports.map(a => a.iso_country))].sort();
+      for (const country of countries) {
+        const option = document.createElement("option");
+        option.value = country;
+        option.textContent = `${countryLabel(country)} (${country})`;
+        countryEl.append(option);
+      }
+
+      statusEl.textContent =
+        `${airports.length.toLocaleString()} airports and ` +
+        `${runways.length.toLocaleString()} runway records loaded from OurAirports.` +
+        (stale ? " Showing stale server-cached data; retry later for an update." : "");
+
+      $("#retryData").hidden = true;
+      refreshFilterCache();
+      restoreRoute();
+      refreshMapData();
+      renderResults();
+      renderRoute();
+    } catch (error) {
+      statusEl.textContent = `Airport or runway data could not be loaded: ${error.message}`;
+      $("#retryData").hidden = false;
+    }
+  }
+
+  function activeFilters() {
+    return {
+      country: countryEl.value,
+      query: searchEl.value,
+      minRunwayFt: Math.max(0, Number(minRunwayEl.value) || 0),
+      type: airportTypeEl.value,
+      surface: surfaceEl.value,
+      scheduled: scheduledOnlyEl.checked,
+      approachAid: approachOnlyEl.checked
+    };
+  }
+
+  function refreshFilterCache() {
+    filteredAirportIds = new Set(
+      filterAirports(airports, runways, activeFilters()).map(airport => String(airport.id))
+    );
+  }
+
+  function airportPassesFilter(a) {
+    return filteredAirportIds.has(String(a.id));
+  }
+
+  function visibleAirportFeatures() {
+    if (!map || !airports.length) return [];
+
+    const bounds = map.getBounds();
+    const zoom = map.getZoom();
+
+    // At global zoom show major airports only.
+    // As the user zooms in, include more airport types.
+    const candidates = airports.filter(a => {
+      const lat = Number(a.latitude_deg);
+      const lon = Number(a.longitude_deg);
+
+      if (!bounds.contains([lon, lat])) return false;
+      if (!airportPassesFilter(a)) return false;
+      if (zoom < 3 && !isMajor(a)) return false;
+      if (zoom < 5 && a.type === "small_airport") return false;
+
+      return true;
+    });
+
+    return candidates.map(a => {
+      const planned = route.some(item => item.airport.id === a.id);
+      const major = isMajor(a);
+
+      return {
+        type: "Feature",
+        geometry: {
+          type: "Point",
+          coordinates: [Number(a.longitude_deg), Number(a.latitude_deg)]
+        },
+        properties: {
+          id: String(a.id),
+          name: a.name,
+          code: code(a),
+          major,
+          planned,
+          label: `${a.name} (${code(a)})`
+        }
+      };
+    });
+  }
+
+  function visibleRunwayFeatures() {
+    if (!map || map.getZoom() < 8) return [];
+
+    const bounds = map.getBounds();
+    const visibleAirportIds = new Set(
+      visibleAirportFeatures().map(f => f.properties.id)
+    );
+    const output = [];
+
+    for (const r of runways) {
+      if (!visibleAirportIds.has(String(r.airport_ref))) continue;
+
+      const airport = airportById.get(String(r.airport_ref));
+      if (!airport) continue;
+
+      const coordinateValues = [
+        r.le_longitude_deg, r.le_latitude_deg, r.he_longitude_deg, r.he_latitude_deg
+      ];
+      if (!coordinateValues.every(value => value !== "" && Number.isFinite(Number(value)))) continue;
+      const coords = [
+        [Number(r.le_longitude_deg), Number(r.le_latitude_deg)],
+        [Number(r.he_longitude_deg), Number(r.he_latitude_deg)]
+      ];
+
+      if (!coords.every(p => p.every(Number.isFinite))) continue;
+      if (!coords.some(p => bounds.contains(p))) continue;
+
+      output.push({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates: coords },
+        properties: {
+          airport: airport.name,
+          ends: `${r.le_ident || ""}/${r.he_ident || ""}`,
+          length: Number(r.length_ft) || 0
+        }
+      });
+    }
+
+    return output;
+  }
+
+  function routeFeatureCollection() {
+    const features = [];
+
+    for (let i = 0; i < route.length - 1; i++) {
+      const a = route[i].airport, b = route[i + 1].airport;
+      const start = [Number(a.longitude_deg), Number(a.latitude_deg)];
+      const finish = [Number(b.longitude_deg), Number(b.latitude_deg)];
+
+      features.push({
+        type: "Feature",
+        geometry: {
+          type: "LineString",
+          coordinates: [start, finish]
+        },
+        properties: { kind: "leg" }
+      });
+      const arrow = routeArrow(start, finish);
+      if (arrow) {
+        features.push({
+          type: "Feature",
+          geometry: { type: "Polygon", coordinates: [arrow] },
+          properties: { kind: "direction" }
+        });
+      }
+    }
+
+    return { type: "FeatureCollection", features };
+  }
+
+  function routeArrow(start, finish) {
+    let deltaLongitude = finish[0] - start[0];
+    if (deltaLongitude > 180) deltaLongitude -= 360;
+    if (deltaLongitude < -180) deltaLongitude += 360;
+    const meanLatitude = (start[1] + finish[1]) / 2;
+    const longitudeScale = Math.max(0.15, Math.cos(meanLatitude * Math.PI / 180));
+    const startX = start[0] * longitudeScale;
+    const finishX = startX + deltaLongitude * longitudeScale;
+    const dx = finishX - startX;
+    const dy = finish[1] - start[1];
+    const distance = Math.hypot(dx, dy);
+    if (!Number.isFinite(distance) || distance < 0.01) return null;
+
+    const directionX = dx / distance;
+    const directionY = dy / distance;
+    const size = Math.min(2, Math.max(0.35, distance * 0.035));
+    const middleX = (startX + finishX) / 2;
+    const middleY = (start[1] + finish[1]) / 2;
+    const tip = [middleX + directionX * size / 2, middleY + directionY * size / 2];
+    const baseX = middleX - directionX * size * 0.4;
+    const baseY = middleY - directionY * size * 0.4;
+    const width = size * 0.32;
+    const sideA = [baseX - directionY * width, baseY + directionX * width];
+    const sideB = [baseX + directionY * width, baseY - directionX * width];
+    return [tip, sideA, sideB, tip].map(([x, y]) => [x / longitudeScale, y]);
+  }
+
+  function refreshMapData() {
+    if (!map || !airportSourceReady || !runwaySourceReady) return;
+
+    map.getSource("airports").setData({
+      type: "FeatureCollection",
+      features: visibleAirportFeatures()
+    });
+
+    map.getSource("runways").setData({
+      type: "FeatureCollection",
+      features: visibleRunwayFeatures()
+    });
+
+    map.getSource("route").setData(routeFeatureCollection());
+  }
+
+  function scheduleVisibleUpdate() {
+    clearTimeout(updateTimer);
+    updateTimer = setTimeout(refreshMapData, 120);
+  }
+
+  function renderResults() {
+    if (!airports.length) {
+      resultsEl.innerHTML = "<p>No airport records are currently available.</p>";
+      return;
+    }
+
+    let found = airports.filter(airportPassesFilter);
+
+    found.sort((a, b) =>
+      (a.type === "large_airport" ? 0 : 1) -
+      (b.type === "large_airport" ? 0 : 1) ||
+      longestRunway(b) - longestRunway(a) ||
+      a.name.localeCompare(b.name)
+    );
+
+    found = found.slice(0, 80);
+
+    if (!found.length) {
+      resultsEl.innerHTML = "<p>No airports match those filters.</p>";
+      return;
+    }
+
+    resultsEl.innerHTML = found.map(a => {
+      const rws = runwayListFor(a);
+      const longest = longestRunway(a);
+      const runwaySummary = rws.length
+        ? `${rws.length} runway(s), longest ${longest ? `${longest.toLocaleString()} ft` : "length unavailable"}`
+        : "Runway length unavailable";
+
+      return `
+        <div class="airport-result">
+          <strong>${escapeHTML(a.name)} (${escapeHTML(code(a))})</strong>
+          <div class="small">${escapeHTML(a.municipality || "")} ·
+            ${escapeHTML(countryLabel(a.iso_country))} (${escapeHTML(a.iso_country)}) · ${runwaySummary}</div>
+          <button type="button" class="subtle" data-details="${escapeHTML(a.id)}">Open airport page</button>
+          <button type="button" data-add="${escapeHTML(a.id)}">Add to route</button>
+        </div>
+      `;
+    }).join("");
+
+    resultsEl.querySelectorAll("[data-add]").forEach(button => {
+      button.addEventListener("click", () => {
+        const airport = airportById.get(String(button.dataset.add));
+        if (airport) addToRoute(airport);
+      });
+    });
+
+    resultsEl.querySelectorAll("[data-details]").forEach(button => {
+      button.addEventListener("click", () => {
+        const airport = airportById.get(String(button.dataset.details));
+        if (!airport) return;
+        openAirportPage(airport);
+      });
+    });
+  }
+
+  function addToRoute(airport) {
+    if (route.some(stop => String(stop.airport.id) === String(airport.id))) {
+      setRouteMessage(`${code(airport)} is already in this route.`);
+      return;
+    }
+
+    route.push({ airport, layoverAfter: defaultLayoverMinutes() });
+    setRouteMessage("");
+    renderRoute();
+    persistCurrentRoute();
+    refreshMapData();
+  }
+
+  function defaultLayoverMinutes() {
+    const value = Number($("#defaultLayover").value);
+    return Number.isFinite(value) ? Math.max(0, Math.min(1440, value)) : 25;
+  }
+
+  function renderRoute() {
+    const routeContainer = $("#route");
+    $("#emptyRoute").hidden = route.length > 0;
+    routeContainer.innerHTML = route.map((stop, index) => {
+      const airport = stop.airport;
+      return `
+        <div class="route-stop" draggable="true" data-stop="${index}">
+          <div>
+            <strong>${index + 1}. ${escapeHTML(airport.name)} (${escapeHTML(code(airport))})</strong>
+            <div class="small">${escapeHTML(countryLabel(airport.iso_country))}</div>
+            ${index < route.length - 1
+              ? `<label for="layover-${index}">Layover after stop, min</label>
+                 <input id="layover-${index}" type="number" min="0" max="1440"
+                   value="${Math.max(0, Number(stop.layoverAfter) || 0)}" data-layover="${index}">`
+              : ""}
+          </div>
+          <div class="route-stop-actions">
+            <button class="subtle" type="button" data-up="${index}" aria-label="Move ${escapeHTML(airport.name)} up" ${index === 0 ? "disabled" : ""}>↑</button>
+            <button class="subtle" type="button" data-down="${index}" aria-label="Move ${escapeHTML(airport.name)} down" ${index === route.length - 1 ? "disabled" : ""}>↓</button>
+            <button class="subtle" type="button" data-focus="${index}">View</button>
+            <button class="remove" type="button" data-remove="${index}" aria-label="Remove ${escapeHTML(airport.name)}">×</button>
+          </div>
+        </div>
+        ${index < route.length - 1 ? `<div class="route-leg" id="leg-${index}"></div>` : ""}
+      `;
+    }).join("");
+
+    routeContainer.querySelectorAll("[data-remove]").forEach(button => {
+      button.addEventListener("click", () => {
+        route.splice(Number(button.dataset.remove), 1);
+        renderRoute();
+        persistCurrentRoute();
+        refreshMapData();
+      });
+    });
+
+    routeContainer.querySelectorAll("[data-focus]").forEach(button => {
+      button.addEventListener("click", () => {
+        const a = route[Number(button.dataset.focus)].airport;
+        map.flyTo({
+          center: [Number(a.longitude_deg), Number(a.latitude_deg)],
+          zoom: 8,
+          essential: true
+        });
+        showAirportDetails(a);
+      });
+    });
+
+    routeContainer.querySelectorAll("[data-up], [data-down]").forEach(button => {
+      button.addEventListener("click", () => {
+        const from = Number(button.dataset.up ?? button.dataset.down);
+        const to = from + (button.dataset.up !== undefined ? -1 : 1);
+        route = reorderStops(route, from, to);
+        renderRoute();
+        persistCurrentRoute();
+        refreshMapData();
+      });
+    });
+
+    routeContainer.querySelectorAll("[data-stop]").forEach(stopElement => {
+      stopElement.addEventListener("dragstart", event => {
+        event.dataTransfer.setData("text/plain", stopElement.dataset.stop);
+        event.dataTransfer.effectAllowed = "move";
+      });
+      stopElement.addEventListener("dragover", event => event.preventDefault());
+      stopElement.addEventListener("drop", event => {
+        event.preventDefault();
+        const from = Number(event.dataTransfer.getData("text/plain"));
+        const to = Number(stopElement.dataset.stop);
+        route = reorderStops(route, from, to);
+        renderRoute();
+        persistCurrentRoute();
+        refreshMapData();
+      });
+    });
+
+    routeContainer.querySelectorAll("[data-layover]").forEach(input => {
+      input.addEventListener("input", () => {
+        const index = Number(input.dataset.layover);
+        route[index].layoverAfter = Math.max(0, Math.min(1440, Number(input.value) || 0));
+        calculateTotal();
+        persistCurrentRoute();
+      });
+    });
+
+    calculateTotal();
+  }
+
+  function formatMinutes(value) {
+    const total = Math.round(value);
+    return `${Math.floor(total / 60)} hr ${total % 60} min`;
+  }
+
+  function calculateTotal() {
+    if (route.length < 2) {
+      $("#total").textContent = "Add at least two airports.";
+      return;
+    }
+
+    const estimate = calculateRoute(
+      route.map(stop => ({ ...stop.airport, layoverAfter: stop.layoverAfter })),
+      $("#speed").value,
+      $("#buffer").value
+    );
+    const warnings = estimate.warnings.map(warning =>
+      `<div class="warning">${escapeHTML(warning)}</div>`
+    ).join("");
+    const totalDistance = estimate.legs.reduce((sum, leg) => sum + leg.distanceKm, 0);
+
+    $("#total").innerHTML =
+      `Estimated route distance: ${Math.round(totalDistance).toLocaleString()} km great-circle<br>` +
+      `Estimated flying: ${formatMinutes(estimate.flyingMinutes)}<br>` +
+      `Buffers: ${formatMinutes(estimate.bufferMinutes)}<br>` +
+      `Layovers: ${formatMinutes(estimate.layoverMinutes)}<br>` +
+      `<strong>Estimated trip total: ${formatMinutes(estimate.totalMinutes)} / 16 hr</strong>` +
+      warnings;
+
+    estimate.legs.forEach((leg, index) => {
+      const legElement = document.getElementById(`leg-${index}`);
+      if (!legElement) return;
+      legElement.innerHTML =
+        `${escapeHTML(code(leg.from))} → ${escapeHTML(code(leg.to))}: ` +
+        `${Math.round(leg.distanceKm).toLocaleString()} km great-circle · ` +
+        `${formatMinutes(leg.flightMinutes)} flying + ${formatMinutes(leg.bufferMinutes)} buffer · ` +
+        `${formatMinutes(leg.layoverMinutes)} planned stop`;
+    });
+    renderCandidates(estimate);
+  }
+
+  function renderCandidates(estimate) {
+    const old = $("#routeCandidates");
+    if (old) old.remove();
+    const speed = Number($("#speed").value);
+    const buffer = Number($("#buffer").value);
+    const tooLongLegs = estimate.legs.filter(leg => leg.flightMinutes + leg.bufferMinutes > 960);
+    if (!tooLongLegs.length || !Number.isFinite(speed) || speed < 100) return;
+
+    const candidateRows = [];
+    for (const leg of tooLongLegs) {
+      const firstIndex = route.findIndex(stop => stop.airport.id === leg.from.id);
+      const candidates = airports.filter(candidate => {
+        if (candidate.id === leg.from.id || candidate.id === leg.to.id || !isMajor(candidate)) return false;
+        const firstMinutes = greatCircleKm(leg.from, candidate) / speed * 60;
+        const secondMinutes = greatCircleKm(candidate, leg.to) / speed * 60;
+        return firstMinutes >= 60 && secondMinutes >= 60 &&
+          firstMinutes + buffer <= 960 && secondMinutes + buffer <= 960 &&
+          firstMinutes + secondMinutes + 2 * buffer < leg.flightMinutes + buffer;
+      }).map(candidate => ({
+        airport: candidate,
+        detourKm: greatCircleKm(leg.from, candidate) + greatCircleKm(candidate, leg.to) - leg.distanceKm
+      })).sort((a, b) => a.detourKm - b.detourKm).slice(0, 3);
+
+      if (candidates.length) {
+        candidateRows.push(`
+          <p>Possible technical stops for ${escapeHTML(code(leg.from))} → ${escapeHTML(code(leg.to))}:</p>
+          ${candidates.map(candidate => `<button class="subtle" type="button" data-insert-stop="${escapeHTML(candidate.airport.id)}" data-insert-at="${firstIndex + 1}">
+            Add ${escapeHTML(candidate.airport.name)} (${escapeHTML(code(candidate.airport))})
+          </button>`).join(" ")}
+        `);
+      }
+    }
+    if (!candidateRows.length) return;
+    const box = document.createElement("div");
+    box.id = "routeCandidates";
+    box.className = "notice";
+    box.innerHTML = `<strong>Candidate stops (suggestions only; route unchanged)</strong>${candidateRows.join("")}`;
+    $("#total").append(box);
+    box.querySelectorAll("[data-insert-stop]").forEach(button => {
+      button.addEventListener("click", () => {
+        const airport = airportById.get(String(button.dataset.insertStop));
+        if (!airport || route.some(stop => stop.airport.id === airport.id)) return;
+        route.splice(Number(button.dataset.insertAt), 0, {
+          airport,
+          layoverAfter: defaultLayoverMinutes()
+        });
+        renderRoute();
+        persistCurrentRoute();
+        refreshMapData();
+      });
+    });
+  }
+
+  function updateAirportFilters() {
+    refreshFilterCache();
+    const filters = activeFilters();
+    const active = [];
+    if (filters.country) active.push(`country ${filters.country}`);
+    if (filters.query) active.push(`search “${filters.query}”`);
+    if (filters.minRunwayFt) active.push(`runway ≥ ${filters.minRunwayFt.toLocaleString()} ft`);
+    if (filters.type) active.push(filters.type.replace("_airport", "").replace("_", " "));
+    if (filters.surface) active.push(`surface ${filters.surface}`);
+    if (filters.scheduled) active.push("scheduled service");
+    if (filters.approachAid) active.push("known approach-aid data");
+    $("#filterSummary").textContent = active.length ? `Active: ${active.join(" · ")}` : "No active filters.";
+    renderResults();
+    refreshMapData();
+  }
+
+  function updateZuluTime() {
+    const time = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "UTC", hour: "2-digit", minute: "2-digit", second: "2-digit",
+      hourCycle: "h23"
+    }).format(new Date());
+    $("#zuluTime").textContent = `Zulu ${time}Z`;
+  }
+
+  function lookupIcao(event) {
+    event.preventDefault();
+    const entered = $("#icaoSearch").value.trim().toUpperCase();
+    const message = $("#icaoMessage");
+    if (!/^[A-Z0-9]{4}$/.test(entered)) {
+      message.textContent = "Enter a four-character ICAO code, such as VABB.";
+      return;
+    }
+    const airport = airports.find(candidate =>
+      String(candidate.icao_code || "").toUpperCase() === entered
+    );
+    if (!airport) {
+      message.textContent = `No OurAirports match for ICAO ${entered}. Check the code or browse airports below.`;
+      return;
+    }
+
+    message.textContent = `Showing ${entered}. Add it from the map popup to include it in your trip.`;
+    map.flyTo({
+      center: [Number(airport.longitude_deg), Number(airport.latitude_deg)],
+      zoom: 7,
+      essential: true
+    });
+    showAirportPopup(airport, {
+      lng: Number(airport.longitude_deg),
+      lat: Number(airport.latitude_deg)
+    });
+  }
+
+  $("#icaoLookup").addEventListener("submit", lookupIcao);
+  $("#icaoSearch").addEventListener("input", event => {
+    const normalized = event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
+    if (event.target.value !== normalized) event.target.value = normalized;
+    $("#icaoMessage").textContent = "";
+  });
+
+  countryEl.addEventListener("change", updateAirportFilters);
+  searchEl.addEventListener("input", updateAirportFilters);
+  minRunwayEl.addEventListener("input", updateAirportFilters);
+  airportTypeEl.addEventListener("change", updateAirportFilters);
+  surfaceEl.addEventListener("change", updateAirportFilters);
+  scheduledOnlyEl.addEventListener("change", updateAirportFilters);
+  approachOnlyEl.addEventListener("change", updateAirportFilters);
+  $("#resetFilters").addEventListener("click", () => {
+    countryEl.value = "";
+    searchEl.value = "";
+    minRunwayEl.value = "0";
+    airportTypeEl.value = "";
+    surfaceEl.value = "";
+    scheduledOnlyEl.checked = false;
+    approachOnlyEl.checked = false;
+    updateAirportFilters();
+  });
+
+  $("#retryData").addEventListener("click", loadData);
+  $("#speed").addEventListener("input", () => {
+    $("#aircraftProfile").value = "custom";
+    calculateTotal();
+    persistCurrentRoute();
+  });
+  $("#buffer").addEventListener("input", () => {
+    calculateTotal();
+    persistCurrentRoute();
+  });
+  $("#aircraftProfile").addEventListener("change", event => {
+    if (event.target.value !== "custom") $("#speed").value = event.target.value;
+    calculateTotal();
+    persistCurrentRoute();
+  });
+  $("#defaultLayover").addEventListener("input", persistCurrentRoute);
+  $("#routeName").addEventListener("input", persistCurrentRoute);
+
+  $("#projection").addEventListener("change", event => {
+    if (map.loaded()) map.setProjection({ type: event.target.value });
+  });
+  $("#toggleAirports").addEventListener("change", event => {
+    if (!map.getLayer("airport-dots") || !map.getLayer("airport-labels")) return;
+    const visibility = event.target.checked ? "visible" : "none";
+    map.setLayoutProperty("airport-dots", "visibility", visibility);
+    map.setLayoutProperty("airport-labels", "visibility", visibility);
+  });
+  $("#toggleRoute").addEventListener("change", event => {
+    if (!map.getLayer("route-line") || !map.getLayer("route-direction")) return;
+    const visibility = event.target.checked ? "visible" : "none";
+    map.setLayoutProperty("route-line", "visibility", visibility);
+    map.setLayoutProperty("route-direction", "visibility", visibility);
+  });
+  $("#toggleBorders").addEventListener("change", event => {
+    if (!map.getLayer("country-border-lines")) return;
+    map.setLayoutProperty("country-border-lines", "visibility", event.target.checked ? "visible" : "none");
+  });
+  $("#toggleRunways").addEventListener("change", event => {
+    if (!map.getLayer("runway-lines")) return;
+    map.setLayoutProperty("runway-lines", "visibility", event.target.checked ? "visible" : "none");
+  });
+
+  $("#fitRoute").addEventListener("click", fitRoute);
+  $("#saveRoute").addEventListener("click", saveNamedRoute);
+  $("#savedRoutes").addEventListener("change", loadNamedRoute);
+  $("#duplicateRoute").addEventListener("click", duplicateNamedRoute);
+  $("#exportRoute").addEventListener("click", exportRoute);
+  $("#importRouteButton").addEventListener("click", () => $("#importRouteFile").click());
+  $("#importRouteFile").addEventListener("change", importRoute);
+  $("#copySummary").addEventListener("click", () => copyText(routeSummary(), "Route summary copied."));
+  $("#printRoute").addEventListener("click", () => window.print());
+  $("#shareRoute").addEventListener("click", shareRoute);
+
+  $("#clearRoute").addEventListener("click", () => {
+    if (route.length && !window.confirm("Clear all stops from this trip?")) return;
+    route = [];
+    try {
+      localStorage.removeItem("wapr-current-route");
+    } catch (error) {
+      setRouteMessage(`Route erased for this session, but browser storage could not be updated: ${error.message}`);
+    }
+    renderRoute();
+    refreshMapData();
+  });
+
+  function routeSummary() {
+    if (!route.length) return "World Airport Route Planner: no route stops.";
+    const estimate = calculateRoute(
+      route.map(stop => ({ ...stop.airport, layoverAfter: stop.layoverAfter })),
+      $("#speed").value, $("#buffer").value
+    );
+    const lines = [
+      `${$("#routeName").value || "Route"} — planning estimate only`,
+      ...estimate.legs.map(leg =>
+        `${code(leg.from)} → ${code(leg.to)}: ${Math.round(leg.distanceKm)} km, ` +
+        `${formatMinutes(leg.flightMinutes)} flying; ${formatMinutes(leg.layoverMinutes)} layover`
+      ),
+      `Flying ${formatMinutes(estimate.flyingMinutes)}; buffers ${formatMinutes(estimate.bufferMinutes)}; ` +
+        `layovers ${formatMinutes(estimate.layoverMinutes)}; total ${formatMinutes(estimate.totalMinutes)}.`,
+      "Not for real-world dispatch or navigation."
+    ];
+    return lines.join("\n");
+  }
+
+  async function copyText(text, successMessage) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setRouteMessage(successMessage);
+    } catch (error) {
+      setRouteMessage(`Could not copy to clipboard: ${error.message}`);
+    }
+  }
+
+  function persistCurrentRoute() {
+    if (!airports.length) return;
+    const current = {
+      name: $("#routeName").value || "My route",
+      stopIds: route.map(stop => ({ id: stop.airport.id, layoverAfter: stop.layoverAfter })),
+      speed: Number($("#speed").value),
+      buffer: Number($("#buffer").value),
+      defaultLayover: Number($("#defaultLayover").value)
+    };
+    try {
+      localStorage.setItem("wapr-current-route", JSON.stringify(current));
+    } catch (error) {
+      setRouteMessage(`Could not save this route in browser storage: ${error.message}`);
+    }
+  }
+
+  function restoreRoute() {
+    try {
+      const shared = new URLSearchParams(location.hash.slice(1)).get("route");
+      const saved = shared ? JSON.parse(shared)
+        : JSON.parse(localStorage.getItem("wapr-current-route") || "null");
+      if (!saved || !Array.isArray(saved.stops || saved.stopIds)) return;
+      const stops = saved.stops || saved.stopIds;
+      route = stops.map(item => {
+        const airport = airportById.get(String(item.id)) ||
+          airports.find(candidate => [candidate.icao_code, candidate.iata_code, candidate.ident]
+            .some(codeValue => codeValue && codeValue.toLowerCase() === String(item.code || "").toLowerCase()));
+        if (!airport) return null;
+        return { airport, layoverAfter: Math.max(0, Number(item.layoverAfter) || 0) };
+      }).filter(Boolean).slice(0, 50);
+      $("#routeName").value = String(saved.name || "My route").slice(0, 60);
+      if (saved.speed) $("#speed").value = saved.speed;
+      if (saved.buffer !== undefined) $("#buffer").value = saved.buffer;
+      if (saved.defaultLayover !== undefined) $("#defaultLayover").value = saved.defaultLayover;
+      if (saved.speed && !["850", "650", "450"].includes(String(saved.speed))) {
+        $("#aircraftProfile").value = "custom";
+      } else if (saved.speed) {
+        $("#aircraftProfile").value = String(saved.speed);
+      }
+      if (shared) history.replaceState(null, "", `${location.pathname}${location.search}`);
+      refreshSavedRoutes();
+    } catch (error) {
+      setRouteMessage(`Saved route could not be restored: ${error.message}`);
+      route = [];
+    }
+  }
+
+  function fitRoute() {
+    if (!route.length) {
+      map.flyTo({ center: [15, 25], zoom: 1.3, essential: true });
+      return;
+    }
+    if (route.length === 1) {
+      const airport = route[0].airport;
+      map.flyTo({ center: [Number(airport.longitude_deg), Number(airport.latitude_deg)], zoom: 6, essential: true });
+      return;
+    }
+    const bounds = new maplibregl.LngLatBounds();
+    route.forEach(stop => bounds.extend([
+      Number(stop.airport.longitude_deg), Number(stop.airport.latitude_deg)
+    ]));
+    map.fitBounds(bounds, { padding: 70, maxZoom: 6, duration: 700 });
+  }
+
+  function savedRoutes() {
+    try {
+      const routes = JSON.parse(localStorage.getItem("wapr-saved-routes") || "[]");
+      return Array.isArray(routes) ? routes : [];
+    } catch (error) {
+      setRouteMessage(`Saved routes could not be read: ${error.message}`);
+      return [];
+    }
+  }
+
+  function refreshSavedRoutes() {
+    const select = $("#savedRoutes");
+    const selected = select.value;
+    select.innerHTML = '<option value="">Saved routes…</option>' +
+      savedRoutes().map((saved, index) =>
+        `<option value="${index}">${escapeHTML(saved.name)}</option>`
+      ).join("");
+    select.value = selected;
+  }
+
+  function saveNamedRoute() {
+    const name = ($("#routeName").value || "").trim();
+    if (!name) {
+      setRouteMessage("Enter a route name before saving.");
+      return;
+    }
+    const routes = savedRoutes();
+    const routeData = {
+      name,
+      speed: Number($("#speed").value),
+      buffer: Number($("#buffer").value),
+      defaultLayover: Number($("#defaultLayover").value),
+      stops: route.map(stop => ({ id: stop.airport.id, code: stop.airport.icao_code || stop.airport.ident, layoverAfter: stop.layoverAfter }))
+    };
+    const existingIndex = routes.findIndex(saved => saved.name === name);
+    if (existingIndex >= 0) routes[existingIndex] = routeData;
+    else routes.push(routeData);
+    try {
+      localStorage.setItem("wapr-saved-routes", JSON.stringify(routes));
+    } catch (error) {
+      setRouteMessage(`Could not save named route: ${error.message}`);
+      return;
+    }
+    refreshSavedRoutes();
+    setRouteMessage(`Saved “${name}” in this browser.`);
+  }
+
+  function loadNamedRoute() {
+    if ($("#savedRoutes").value === "") return;
+    const index = Number($("#savedRoutes").value);
+    if (!Number.isInteger(index)) return;
+    const saved = savedRoutes()[index];
+    if (!saved) return;
+    if (route.length && !window.confirm(`Load “${saved.name}” and replace the current route?`)) return;
+    restoreRouteFromObject(saved);
+  }
+
+  function restoreRouteFromObject(saved) {
+    if (!saved || !Array.isArray(saved.stops) || saved.stops.length > 50) {
+      throw new Error("Saved route must contain no more than 50 stops.");
+    }
+    const loaded = saved.stops.map(item => {
+      if (!item || typeof item !== "object") return null;
+      const airport = airportById.get(String(item.id)) ||
+        airports.find(candidate => [candidate.icao_code, candidate.iata_code, candidate.ident]
+          .some(codeValue => codeValue && codeValue.toLowerCase() === String(item.code || item.iata || "").toLowerCase()));
+      return airport ? { airport, layoverAfter: Math.max(0, Number(item.layoverAfter) || 0) } : null;
+    }).filter(Boolean);
+    route = loaded;
+    $("#routeName").value = saved.name;
+    $("#speed").value = saved.speed || 850;
+    $("#buffer").value = saved.buffer ?? 30;
+    $("#defaultLayover").value = saved.defaultLayover ?? 25;
+    renderRoute();
+    refreshSavedRoutes();
+    persistCurrentRoute();
+    refreshMapData();
+  }
+
+  function duplicateNamedRoute() {
+    $("#routeName").value = `${($("#routeName").value || "Route").trim()} copy`;
+    saveNamedRoute();
+  }
+
+  function exportRoute() {
+    const data = {
+      version: 1,
+      name: $("#routeName").value || "My route",
+      speed: Number($("#speed").value),
+      buffer: Number($("#buffer").value),
+      defaultLayover: Number($("#defaultLayover").value),
+      stops: route.map(stop => ({
+        id: stop.airport.id, code: stop.airport.icao_code || stop.airport.ident,
+        iata: stop.airport.iata_code || "", layoverAfter: stop.layoverAfter
+      }))
+    };
+    downloadFile(`${safeFilename(data.name)}.json`, JSON.stringify(data, null, 2), "application/json");
+  }
+
+  async function importRoute(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (!Array.isArray(data.stops) || data.stops.length > 50) {
+        throw new Error("Route JSON must have between 0 and 50 stops.");
+      }
+      if (route.length && !window.confirm("Import this route and replace the current route?")) return;
+      restoreRouteFromObject(data);
+      setRouteMessage("Route imported. Unmatched airport records were skipped.");
+    } catch (error) {
+      setRouteMessage(`Could not import route: ${error.message}`);
+    } finally {
+      event.target.value = "";
+    }
+  }
+
+  function downloadFile(filename, contents, type) {
+    const url = URL.createObjectURL(new Blob([contents], { type }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function safeFilename(name) {
+    return String(name).replace(/[^a-z0-9-_]+/gi, "-").replace(/^-|-$/g, "").slice(0, 50) || "route";
+  }
+
+  function shareRoute() {
+    const payload = {
+      name: $("#routeName").value,
+      speed: Number($("#speed").value),
+      buffer: Number($("#buffer").value),
+      defaultLayover: Number($("#defaultLayover").value),
+      stops: route.map(stop => ({
+        code: stop.airport.icao_code || stop.airport.ident,
+        layoverAfter: stop.layoverAfter
+      }))
+    };
+    const shareUrl = `${location.origin}${location.pathname}#route=${encodeURIComponent(JSON.stringify(payload))}`;
+    copyText(shareUrl, "Share URL copied; it contains only route identifiers and settings.");
+  }
+
+  updateZuluTime();
+  setInterval(updateZuluTime, 1000);
+  createMap();
+</script>
+</body>
+</html>
